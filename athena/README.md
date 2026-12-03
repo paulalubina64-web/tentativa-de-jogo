@@ -13,6 +13,7 @@ Não há instalação, servidor nem conta.
 
 | Forma | Como |
 |---|---|
+| **Arquivo único** | Baixe `athena/athena.html` e dê dois cliques (tudo embutido; gere de novo com `npm run bundle`). |
 | **Direto no computador** | Abra `athena/index.html` no navegador (Chrome, Edge, Firefox ou Safari atuais). |
 | **Servidor local** (recomendado para o pdf.js) | Na pasta `athena/`: `python3 -m http.server 8000` → abra `http://localhost:8000` |
 | **GitHub Pages** | Publique o repositório; o app fica em `https://<usuário>.github.io/<repositório>/athena/` |
