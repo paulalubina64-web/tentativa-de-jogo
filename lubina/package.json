@@ -1,0 +1,12 @@
+{
+  "name": "lubina-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lúbina Planner — agenda acadêmica inteligente (Coquette Academic Edition).",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "bundle": "node tools/bundle.js",
+    "smoke": "node tools/bundle.js && node tests/browser-smoke.js",
+    "artifact-test": "node tools/bundle.js && node tests/artifact-smoke.js"
+  }
+}

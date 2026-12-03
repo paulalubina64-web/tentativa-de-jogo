@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="color-scheme" content="light">
+<title>Lúbina Planner</title>
+<link rel="icon" type="image/png" sizes="16x16" href="img/icon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="img/icon-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png">
+<link rel="stylesheet" href="css/lubina.css">
+</head>
+<body class="ts-m dens-confortavel">
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<div class="shell">
+  <aside class="side" aria-label="Navegação principal">
+    <div class="side-logo"><img src="img/logo.webp" alt="Lúbina Planner" width="600" height="255"></div>
+    <nav class="side-nav">
+      <button class="nav-it" data-nav="inicio" data-a="go" data-to="inicio"><img src="img/nav-inicio.webp" alt="" width="40" height="40"><span>Início</span></button>
+      <button class="nav-it" data-nav="agenda" data-a="go" data-to="agenda"><img src="img/nav-agenda.webp" alt="" width="40" height="40"><span>Agenda</span></button>
+      <button class="nav-it" data-nav="materias" data-a="go" data-to="materias"><img src="img/nav-materias.webp" alt="" width="40" height="40"><span>Matérias</span></button>
+      <button class="nav-it" data-nav="atividades" data-a="go" data-to="atividades"><img src="img/nav-atividades.webp" alt="" width="40" height="40"><span>Atividades</span></button>
+      <button class="nav-it" data-nav="pomodoro" data-a="go" data-to="pomodoro"><span class="nav-pomo"><img src="img/nav-pomodoro.webp" alt="" width="40" height="40"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5M12 3v3"/></svg></span><span>Pomodoro</span></button>
+      <button class="nav-it" data-nav="config" data-a="go" data-to="config"><img src="img/nav-config.webp" alt="" width="40" height="40"><span>Configurações</span></button>
+    </nav>
+    <button class="side-search" data-a="search-open"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Pesquisar</span><kbd>Ctrl K</kbd></button>
+    <div id="save-status" class="save" role="status" aria-live="polite"></div>
+    <img class="side-orn" src="img/orn-laco.webp" alt="" width="110" height="97">
+  </aside>
+
+  <header class="topbar">
+    <img class="top-logo" src="img/logo.webp" alt="Lúbina Planner" width="600" height="255">
+    <button class="icon-btn" data-a="search-open" aria-label="Pesquisar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
+  </header>
+
+  <main id="main" class="main" tabindex="-1"></main>
+</div>
+
+<nav class="bottom-nav" aria-label="Navegação">
+  <button class="bn-it" data-nav="inicio" data-a="go" data-to="inicio"><img src="img/nav-inicio.webp" alt="" width="30" height="30"><span>Início</span></button>
+  <button class="bn-it" data-nav="agenda" data-a="go" data-to="agenda"><img src="img/nav-agenda.webp" alt="" width="30" height="30"><span>Agenda</span></button>
+  <button class="bn-it" data-nav="materias" data-a="go" data-to="materias"><img src="img/nav-materias.webp" alt="" width="30" height="30"><span>Matérias</span></button>
+  <button class="bn-it" data-nav="atividades" data-a="go" data-to="atividades"><img src="img/nav-atividades.webp" alt="" width="30" height="30"><span>Atividades</span></button>
+  <button class="bn-it" data-a="more" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu"><img src="img/nav-config.webp" alt="" width="30" height="30"><span>Mais</span></button>
+</nav>
+<div id="more-menu" class="more-menu" hidden>
+  <button data-a="go" data-to="pomodoro"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 3h5M12 3v3"/></svg>Pomodoro</button>
+  <button data-a="go" data-to="config"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Configurações</button>
+</div>
+
+<button class="fab" data-a="fab" aria-label="Adicionar" aria-haspopup="true" aria-expanded="false" aria-controls="fab-menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<div id="fab-menu" class="fab-menu" hidden>
+  <button data-a="new" data-kind="atividade">Atividade</button>
+  <button data-a="new" data-kind="compromisso">Compromisso</button>
+  <button data-a="new" data-kind="prova">Prova ou avaliação</button>
+  <button data-a="new" data-kind="descanso">Pausa</button>
+  <button data-a="new" data-kind="refeicao">Refeição</button>
+  <button data-a="new" data-kind="assunto">Novo assunto</button>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root" class="toasts" aria-live="polite"></div>
+
+<script src="js/core/time.js"></script>
+<script src="js/core/model.js"></script>
+<script src="js/core/calendar.js"></script>
+<script src="js/core/planner.js"></script>
+<script src="js/core/seed.js"></script>
+<script src="js/core/grades.js"></script>
+<script src="js/core/actions.js"></script>
+<script src="js/core/pomodoro.js"></script>
+<script src="js/core/search.js"></script>
+<script src="js/app/host.js"></script>
+<script src="js/app/db.js"></script>
+<script src="js/app/ui.js"></script>
+<script src="js/app/main.js"></script>
+<script src="js/app/forms.js"></script>
+<script src="js/app/views/common.js"></script>
+<script src="js/app/views/inicio.js"></script>
+<script src="js/app/views/agenda.js"></script>
+<script src="js/app/views/materias.js"></script>
+<script src="js/app/views/atividades.js"></script>
+<script src="js/app/views/pomodoro.js"></script>
+<script src="js/app/views/config.js"></script>
+<script>L.app.init();</script>
+</body>
+</html>
