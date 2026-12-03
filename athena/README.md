@@ -79,7 +79,7 @@ Os pesos são **hipóteses configuráveis**, não verdades científicas. Mudanç
 ### Inteligência artificial (geração de questões) — *DEPENDENTE DE CONFIGURAÇÃO*
 **Configurações → IA**: cole sua chave da API da Anthropic, marque o **consentimento** e **ative**.
 - A chave fica na **sessão** do navegador (some ao fechar a aba) ou, se você marcar "lembrar", no armazenamento local deste navegador. Nunca entra em backups nem exportações.
-- Usa o SDK oficial (`@anthropic-ai/sdk`, carregado sob demanda), modelo configurável (padrão `claude-opus-5-5`), saída em JSON validado por esquema e *fallback* de servidor habilitado.
+- Usa o SDK oficial (`@anthropic-ai/sdk`, carregado sob demanda), modelo configurável na própria tela, saída em JSON validado por esquema e *fallback* de servidor habilitado.
 - O texto do material é enviado como **dado** (nunca como instrução). As questões geradas vão para o **Laboratório**, rotuladas como "IA", e devem ser revisadas. **Nunca** são marcadas como reais.
 - Sem chave, nada finge funcionar: o botão explica o que falta.
 
