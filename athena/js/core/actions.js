@@ -266,7 +266,11 @@ Athena.actions = (function () {
   function answer(state, questionId, chosen, confidence, extra) {
     const q = M().get(state, 'questions', questionId);
     if (!q) return null;
+    const openBefore = state.errors.filter((e) => e.questionId === questionId && !e.resolved).map((e) => e.id);
     const r = Athena.questions.recordAttempt(state, q, chosen, confidence, extra);
+    // Erro do caderno recuperado com acerto seguro → XP de recuperação (uma vez por erro).
+    r.recovered = openBefore.filter((id) => state.errors.some((e) => e.id === id && e.resolved));
+    r.recovered.forEach((id) => G().grant(state, `recovery:${id}`, state.settings.xp.recovery, 'Erro recuperado', id));
     if (q.topicId) trackWatermark(state, q.topicId);
     bump(state);
     G().settleSideMissions(state);

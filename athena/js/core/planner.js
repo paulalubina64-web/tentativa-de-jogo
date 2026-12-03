@@ -286,7 +286,7 @@ Athena.planner = (function () {
       const leaves = M().leafTopics(state, a.topicIds || []);
       if (!leaves.length) return;
       const studied = leaves.filter((t) => state.tasks.some((x) => x.topicId === t.id && x.status === 'done' && LEARN_STAGES.includes(x.stage)) || t.selfAssessment >= 4).length;
-      if ((days <= 1 && studied / leaves.length < 0.5) || (opts.emergencyFor || []).includes(a.id)) emergency.add(a.id);
+      if ((days <= 1 && studied / leaves.length < 0.5) || (opts.emergencyFor || []).concat(state.schedule.manualEmergency || []).includes(a.id)) emergency.add(a.id);
     });
     if (emergency.size) log.push(`Modo emergência ativo para: ${ctx.assessments.filter((a) => emergency.has(a.id)).map((a) => a.name).join(', ')}.`);
 
@@ -675,6 +675,8 @@ Athena.planner = (function () {
     state.schedule.coverage = result.coverage;
     state.schedule.depth = result.depth;
     state.schedule.priority = result.priority;
+    state.schedule.priorityFactors = {};
+    Object.keys(result.priorityFactors || {}).forEach((k) => (state.schedule.priorityFactors[k] = { values: result.priorityFactors[k].values, uncertain: result.priorityFactors[k].uncertain }));
     state.schedule.log = result.log;
     state.schedule.violations = result.violations;
     state.schedule.emergency = result.emergency;

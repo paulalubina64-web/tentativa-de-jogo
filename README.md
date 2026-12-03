@@ -1,3 +1,5 @@
+> 🦉 **Novo: [Athena 4.0 — Paris Protocol](athena/README.md)** — sistema operacional acadêmico pessoal (abra `athena/index.html`).
+
 # 🎮 Fru-fru Jus - Jogo de Direito Administrativo
 
 ## 📝 Sobre o Projeto

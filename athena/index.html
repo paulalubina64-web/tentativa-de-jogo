@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Athena · sistema operacional acadêmico</title>
+  <meta name="description" content="Athena 4.0 — Paris Protocol: cursinho particular inteligente, local e pessoal.">
+  <meta name="theme-color" content="#b9a7da">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦉</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/athena.css">
+</head>
+<body>
+  <a class="sr-only" href="#main">Pular para o conteúdo</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+      <div class="brand">
+        <span class="owl" aria-hidden="true">🦉</span>
+        <div><strong>Athena</strong><small>Paris Protocol · 4.0</small></div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-foot">
+        <div id="side-level"></div>
+        <button class="btn small" id="mini-timer" data-action="go" data-to="estudar" hidden></button>
+        <button class="btn small ghost" data-action="theme" title="Alternar modo claro/escuro">🌗 Claro / escuro</button>
+        <small class="muted">Excelência acima da mediocridade.</small>
+      </div>
+    </aside>
+    <main class="main" id="main-wrap">
+      <div class="demo-banner" id="demo-flag" hidden>DEMONSTRAÇÃO — dados fictícios, separados dos seus. <a href="#config/dados">Sair da demonstração</a></div>
+      <div id="main" tabindex="-1"></div>
+    </main>
+  </div>
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Navegação rápida"></nav>
+  <div id="modal-root"></div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <!-- Núcleo determinístico (também testado no Node) -->
+  <script src="js/core/util.js"></script>
+  <script src="js/core/model.js"></script>
+  <script src="js/core/grades.js"></script>
+  <script src="js/core/availability.js"></script>
+  <script src="js/core/mastery.js"></script>
+  <script src="js/core/review.js"></script>
+  <script src="js/core/questions.js"></script>
+  <script src="js/core/priority.js"></script>
+  <script src="js/core/learning.js"></script>
+  <script src="js/core/memory.js"></script>
+  <script src="js/core/planner.js"></script>
+  <script src="js/core/excellence.js"></script>
+  <script src="js/core/gamification.js"></script>
+  <script src="js/core/actions.js"></script>
+  <script src="js/core/exporters.js"></script>
+  <script src="js/core/docs.js"></script>
+  <script src="js/core/features.js"></script>
+  <script src="js/core/demo.js"></script>
+  <!-- Aplicativo -->
+  <script src="js/app/db.js"></script>
+  <script src="js/app/ui.js"></script>
+  <script src="js/app/main.js"></script>
+  <script src="js/app/ai.js"></script>
+  <script src="js/app/views/shared.js"></script>
+  <script src="js/app/views/hoje.js"></script>
+  <script src="js/app/views/faculdade.js"></script>
+  <script src="js/app/views/planejamento.js"></script>
+  <script src="js/app/views/estudar.js"></script>
+  <script src="js/app/views/praticar.js"></script>
+  <script src="js/app/views/conhecimento.js"></script>
+  <script src="js/app/views/preparacao.js"></script>
+  <script src="js/app/views/conquistas.js"></script>
+  <script src="js/app/views/config.js"></script>
+  <script src="js/app/views/boasvindas.js"></script>
+  <script>Athena.app.init();</script>
+</body>
+</html>

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ORDER = ['util', 'model', 'grades', 'availability', 'mastery', 'review', 'questions', 'priority', 'learning', 'memory', 'planner', 'excellence', 'gamification', 'actions', 'exporters', 'docs'];
+const ORDER = ['util', 'model', 'grades', 'availability', 'mastery', 'review', 'questions', 'priority', 'learning', 'memory', 'planner', 'excellence', 'gamification', 'actions', 'exporters', 'docs', 'features', 'demo'];
 
 function load() {
   const ctx = { console, Date, Math, JSON, Intl, TextEncoder, Uint8Array, Uint32Array, DataView, ArrayBuffer };
