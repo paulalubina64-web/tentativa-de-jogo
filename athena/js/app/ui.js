@@ -88,6 +88,17 @@ Athena.ui = (function () {
 
   function download(data, name, mime) {
     const blob = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' });
+    if (Athena.host && Athena.host.inArtifact) {
+      // Dentro do Claude, arquivos só saem pela capacidade "downloads" (o Claude pede confirmação).
+      const fname = String(name).replace(/\.tsv$/i, '.txt'); // .tsv não é aceito; o Anki importa .txt separado por tabulação
+      return Athena.host.use('downloads').then((d) => {
+        if (!d) return toast('Downloads não estão disponíveis nesta visualização do Claude.', 'bad');
+        return d.save({ filename: fname, data: blob }).then(() => toast('Arquivo salvo: ' + fname)).catch((e) => {
+          if (e && e.code === 'declined') return;
+          toast('Não foi possível salvar o arquivo' + (e && e.code === 'host_unavailable' ? ': abra o artefato num navegador ou computador.' : e && e.code === 'rate_limited' ? ': aguarde um pouco e tente de novo.' : '.'), 'bad');
+        });
+      });
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

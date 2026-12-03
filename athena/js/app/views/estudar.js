@@ -293,7 +293,8 @@
   app.actions['material-open'] = async (d) => {
     const m = app.state.materials.find((x) => x.id === d.id);
     const blob = m && (await A.db.getFile(m.fileKey));
-    if (!blob) return ui.toast('Arquivo não encontrado neste dispositivo (talvez restaurado de um backup sem arquivos).', 'bad');
+    if (!blob) return ui.toast('Arquivo não encontrado (talvez restaurado de um backup sem arquivos).', 'bad');
+    if (A.host.inArtifact) return viewInside(m, blob);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -308,6 +309,24 @@
     }, 60000);
   };
 
+  // Dentro do Claude não é possível abrir novas abas: o arquivo é mostrado aqui mesmo (ou oferecido para baixar).
+  async function viewInside(m, blob) {
+    const type = blob.type || '';
+    const name = m.fileName || m.name;
+    const url = URL.createObjectURL(blob);
+    let body;
+    if (type.startsWith('image/')) body = `<img src="${url}" alt="${esc(m.name)}" style="max-width:100%;border-radius:10px">`;
+    else if (/^text\//.test(type) || /\.(txt|md|csv)$/i.test(name)) body = `<pre style="white-space:pre-wrap;max-height:65vh;overflow:auto">${esc((await blob.text()).slice(0, 200000))}</pre>`;
+    else if (/pdf/.test(type)) {
+      const pages = (await A.db.getFile('text:' + m.id)) || [];
+      body = pages.length ? `<p class="note">Texto extraído do PDF (o leitor de PDF não abre dentro do Claude; use "Baixar" para ver o original).</p><div style="max-height:60vh;overflow:auto">${pages.map((p) => `<h4>Página ${p.page}</h4><p style="white-space:pre-wrap">${esc(p.text)}</p>`).join('')}</div>` : '<p>O PDF está guardado. Para lê-lo, use "Baixar" — ou "Extrair texto" para lê-lo aqui.</p>';
+    } else body = '<p>Este tipo de arquivo não pode ser exibido aqui. Use "Baixar".</p>';
+    app.ui.viewing = { blob, name };
+    ui.modal(m.name, `${body}<div class="modal-actions"><button class="btn" data-action="modal-close">Fechar</button><button class="btn primary" data-action="material-download">Baixar</button></div>`, { wide: true });
+    setTimeout(() => URL.revokeObjectURL(url), 600000);
+  }
+  app.actions['material-download'] = () => app.ui.viewing && ui.download(app.ui.viewing.blob, app.ui.viewing.name);
+
   let pdfjsPromise = null;
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -317,7 +336,12 @@
       sc.src = PDFJS + 'pdf.min.js';
       sc.onload = () => {
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
-        resolve(window.pdfjsLib);
+        if (!A.host.inArtifact) return resolve(window.pdfjsLib);
+        const w = document.createElement('script');
+        w.src = PDFJS + 'pdf.worker.min.js';
+        w.onload = () => resolve(window.pdfjsLib);
+        w.onerror = sc.onerror;
+        document.head.appendChild(w);
       };
       sc.onerror = () => {
         pdfjsPromise = null;

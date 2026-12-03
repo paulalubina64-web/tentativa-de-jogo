@@ -418,7 +418,7 @@ input, select, textarea { max-width: 100%; }
     </aside>
     <main class="main" id="main-wrap">
       <div class="demo-banner" id="demo-flag" hidden>DEMONSTRAÇÃO — dados fictícios, separados dos seus. <a href="#config/dados">Sair da demonstração</a></div>
-      <div id="main" tabindex="-1"></div>
+      <div id="main" tabindex="-1"><div class="card" style="margin-top:40px;text-align:center"><p>🦉 Carregando a Athena…</p></div></div>
     </main>
   </div>
   <nav class="bottom-nav" id="bottom-nav" aria-label="Navegação rápida"></nav>
@@ -4036,7 +4036,8 @@ Athena.docs = (function () {
 var Athena = (typeof Athena !== 'undefined' && Athena) || {};
 Athena.features = [
   // [funcionalidade, status, arquivos, dependências, testes, limitações]
-  ['Persistência local (IndexedDB) com reserva em localStorage', 'FUNCIONAL', 'js/app/db.js', 'Navegador com IndexedDB', 'browser-smoke (recarregar mantém dados)', 'Dados ficam só neste navegador; sem sincronização (por escolha).'],
+  ['Persistência local (IndexedDB) com reserva em localStorage', 'FUNCIONAL', 'js/app/db.js', 'Navegador com IndexedDB', 'browser-smoke (recarregar mantém dados)', 'Fora do Claude, os dados ficam só neste navegador.'],
+  ['Artefato do Claude: dados salvos na sua conta (área privada), arquivos, downloads e IA pela sua conta', 'FUNCIONAL', 'js/app/host.js, js/app/db.js', 'Abrir como artefato no Claude (com login)', 'artifact-smoke (salvar, recarregar, estado grande em pedaços, arquivos, downloads, IA, falha sem sobrescrever)', 'Último salvamento vence se o mesmo artefato estiver aberto em dois aparelhos ao mesmo tempo.'],
   ['Backup, importação, restauração, validação e migrações', 'FUNCIONAL', 'js/core/model.js, js/app/views/config.js', '—', 'game-data.test.js (validação, migração, integridade)', 'Backup com arquivos pode ficar grande (arquivos em base64).'],
   ['Cadastro acadêmico (semestres, disciplinas, professores, avaliações, assuntos/subassuntos)', 'FUNCIONAL', 'js/app/views/shared.js, faculdade.js', '—', 'browser-smoke (cadastro pela interface)', 'Perfil de professor é manual; não há análise automática de provas anteriores (por escolha).'],
   ['Calculadora de notas (acumulativa, ponderada, aritmética, recuperação) e indicadores de risco', 'FUNCIONAL', 'js/core/grades.js', '—', 'game-data.test.js (61,5 + 30 restantes → 8,5 / 28,5; ponderada; aritmética; recuperação)', 'Arredondamento só se você configurar.'],
@@ -4054,7 +4055,7 @@ Athena.features = [
   ['Edital verticalizado e trilhas de aprendizagem', 'FUNCIONAL', 'estudar.js', '—', 'browser-smoke (tela renderiza sem erros)', '—'],
   ['Banco de questões reais (fonte obrigatória, verificação, importação CSV/TSV, duplicidade)', 'FUNCIONAL', 'praticar.js, js/core/questions.js', '—', 'rigor.test.js (fonte obrigatória) e game-data.test.js (importação CSV)', 'A Athena não fornece questões reais: você cadastra ou importa.'],
   ['Laboratório de aprendizagem (questões autorais, separadas das reais)', 'FUNCIONAL', 'praticar.js', '—', 'rigor.test.js (rótulos de origem)', '—'],
-  ['Geração de questões com IA', 'DEPENDENTE DE CONFIGURAÇÃO', 'js/app/ai.js', 'Chave de API da Anthropic + consentimento + conexão', 'Não testado sem chave', 'Questões geradas são rotuladas e devem ser revisadas.'],
+  ['Geração de questões com IA', 'DEPENDENTE DE CONFIGURAÇÃO', 'js/app/ai.js', 'No artefato: sua conta do Claude + consentimento. Fora dele: chave de API da Anthropic', 'artifact-smoke (fluxo com IA simulada); não testado com a IA real', 'Questões geradas são rotuladas e devem ser revisadas.'],
   ['Resolução com confiança declarada, acerto bruto × seguro, escalada de dificuldade, estagnação', 'FUNCIONAL', 'praticar.js, js/core/questions.js, mastery.js', '—', 'rigor.test.js', 'Estagnação exige ≥ 12 tentativas.'],
   ['Simulados por assunto (somente reais ou rotulados), com tempo opcional', 'FUNCIONAL', 'praticar.js', '—', 'rigor.test.js ("somente reais" informa a falta)', '—'],
   ['Caderno de erros com causa provável (confirmável)', 'FUNCIONAL', 'praticar.js, js/core/questions.js', '—', 'rigor.test.js', 'Causa é inferida por regras e marcada como provável.'],
@@ -4177,31 +4178,107 @@ Athena.demo = (function () {
 
 </script>
   <!-- Aplicativo -->
+  <script>/* js/app/host.js */
+/* Athena · ambiente de execução.
+ * - Fora do Claude (arquivo, servidor, GitHub Pages): tudo local, como sempre.
+ * - Dentro de um artefato do Claude: usa as capacidades da plataforma —
+ *   db (seus dados salvos na sua conta, área privada só sua), assets (arquivos da biblioteca),
+ *   downloads (exportações e backups) e sample (IA usando a sua conta do Claude, sem chave de API).
+ * Nada aqui é simulado: se uma capacidade não estiver disponível, a função correspondente avisa e se desliga.
+ */
+var Athena = window.Athena || {};
+Athena.host = (function () {
+  'use strict';
+  const inArtifact = !!(window.claude && typeof window.claude.use === 'function');
+  const cache = {};
+
+  // claude.use resolve null quando a capacidade não existe nesta visualização (decide em ~10 s).
+  function use(name) {
+    if (!inArtifact) return Promise.resolve(null);
+    if (!cache[name]) {
+      cache[name] = Promise.race([
+        Promise.resolve().then(() => window.claude.use(name)).catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 12000))
+      ]);
+    }
+    return cache[name];
+  }
+
+  // sessionStorage/localStorage podem lançar exceção dentro do quadro isolado: memória como reserva.
+  const mem = {};
+  function safe(kind) {
+    const get = () => {
+      try {
+        return window[kind];
+      } catch (e) {
+        return null;
+      }
+    };
+    return {
+      get(k) {
+        try {
+          const v = get() && get().getItem(k);
+          if (v != null) return v;
+        } catch (e) { /* bloqueado */ }
+        return mem[kind + k] != null ? mem[kind + k] : null;
+      },
+      set(k, v) {
+        mem[kind + k] = v;
+        try {
+          get() && get().setItem(k, v);
+        } catch (e) { /* bloqueado */ }
+      },
+      remove(k) {
+        delete mem[kind + k];
+        try {
+          get() && get().removeItem(k);
+        } catch (e) { /* bloqueado */ }
+      }
+    };
+  }
+
+  return { inArtifact, use, session: safe('sessionStorage'), local: safe('localStorage') };
+})();
+window.Athena = Athena;
+
+</script>
   <script>/* js/app/db.js */
-/* Athena · persistência local-first (IndexedDB; reserva em localStorage se o IndexedDB falhar).
+/* Athena · persistência.
  * Dois espaços separados: "athena" (seus dados) e "athena-demo" (demonstração com dados fictícios).
- * Não há sincronização entre aparelhos: os dados ficam neste navegador. Use o backup.
+ *
+ * Modo local (arquivo aberto no navegador): IndexedDB; reserva em localStorage se o IndexedDB falhar.
+ * Modo artefato (dentro do Claude): os dados são salvos na SUA conta, na área privada do banco do artefato
+ * (data/users/<seu id>/ — nem o dono do artefato lê a área de outra pessoa). Como cada documento tem limite
+ * de 256 KiB, o estado é dividido em pedaços endereçados pelo conteúdo: um "manifesto" lista os pedaços, e um
+ * salvamento interrompido nunca corrompe o anterior (o manifesto antigo continua apontando para pedaços íntegros).
+ * Uma cópia local (IndexedDB, quando o navegador permite) serve de reserva se a nuvem estiver inacessível.
  */
 var Athena = window.Athena || {};
 Athena.db = (function () {
   'use strict';
-  let db = null;
+  let db = null; // IndexedDB
   let ns = 'athena';
   let fallback = false;
   let saveTimer = null;
   let pending = null;
   const listeners = [];
+  let R = null; // remoto: { store, col, assets }
+  let mode = 'local';
 
-  function open(namespace) {
-    ns = namespace || 'athena';
+  /* ======================= IndexedDB ======================= */
+  function openIdb(name) {
     return new Promise((resolve) => {
-      if (!window.indexedDB) {
-        fallback = true;
-        return resolve(false);
+      if (db) {
+        try {
+          db.close();
+        } catch (e) { /* já fechado */ }
+        db = null;
       }
+      fallback = false;
       let req;
       try {
-        req = indexedDB.open(ns, 1);
+        if (!window.indexedDB) throw new Error('sem IndexedDB');
+        req = indexedDB.open(name, 1);
       } catch (e) {
         fallback = true;
         return resolve(false);
@@ -4219,12 +4296,15 @@ Athena.db = (function () {
         fallback = true;
         resolve(false);
       };
+      req.onblocked = () => {
+        fallback = true;
+        resolve(false);
+      };
     });
   }
-
-  function tx(store, mode, fn) {
+  function tx(store, txMode, fn) {
     return new Promise((resolve, reject) => {
-      const t = db.transaction(store, mode);
+      const t = db.transaction(store, txMode);
       const s = t.objectStore(store);
       const r = fn(s);
       t.oncomplete = () => resolve(r && 'result' in r ? r.result : undefined);
@@ -4232,76 +4312,256 @@ Athena.db = (function () {
       t.onabort = () => reject(t.error);
     });
   }
-
-  async function loadState() {
+  const lsKey = () => ns + ':state';
+  async function localLoad() {
     if (fallback) {
-      const raw = localStorage.getItem(ns + ':state');
+      const raw = Athena.host.local.get(lsKey());
       return raw ? JSON.parse(raw) : null;
     }
-    const v = await tx('state', 'readonly', (s) => s.get('main'));
-    return v || null;
+    return (await tx('state', 'readonly', (s) => s.get('main'))) || null;
   }
-
-  async function writeState(state) {
-    const json = JSON.parse(JSON.stringify(state)); // remove funções/referências; garante clone estruturável
-    if (fallback) {
-      localStorage.setItem(ns + ':state', JSON.stringify(json));
-      return;
-    }
+  async function localWrite(json) {
+    if (fallback) return Athena.host.local.set(lsKey(), JSON.stringify(json));
     await tx('state', 'readwrite', (s) => s.put(json, 'main'));
   }
 
-  // Salvamento com debounce + flush ao sair da página.
+  /* ======================= banco do artefato ======================= */
+  const CH = 40000; // caracteres por pedaço (folga ampla para o limite de 256 KiB por documento)
+  const safeId = (s) => String(s).replace(/[^A-Za-z0-9_\-.~:@+]/g, '_');
+  function hash(str) {
+    let h1 = 2166136261;
+    let h2 = 5381;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619);
+      h2 = (Math.imul(h2, 33) + c) | 0;
+    }
+    return (h1 >>> 0).toString(36) + '-' + (h2 >>> 0).toString(36) + '-' + str.length.toString(36);
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function retry(fn) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e && (e.code === 'unavailable' || e.code === 'resource_exhausted')) {
+        await wait(400 + Math.random() * 800);
+        return fn();
+      }
+      throw e;
+    }
+  }
+  // Uma escrita por vez (regra da plataforma): todas as escritas remotas passam por esta fila.
+  let queue = Promise.resolve();
+  const enqueue = (fn) => (queue = queue.then(fn, fn));
+
+  const known = {}; // nome → manifesto conhecido (evita reescrever pedaços iguais)
+  const docOf = (id) => R.col.doc(id);
+  async function manifest(name) {
+    const m = await retry(() => docOf(safeId(name) + '.m').get());
+    return m.exists ? m.data() : null;
+  }
+  function rPut(name, value) {
+    return enqueue(async () => {
+      const str = JSON.stringify(value === undefined ? null : value);
+      const ids = [];
+      const chunks = [];
+      for (let i = 0; i < str.length || i === 0; i += CH) {
+        const part = str.slice(i, i + CH);
+        chunks.push(part);
+        ids.push(safeId(name) + '.c.' + hash(part));
+        if (!str.length) break;
+      }
+      const prev = known[name] !== undefined ? known[name] : await manifest(name);
+      const had = new Set(prev ? prev.ids : []);
+      for (let i = 0; i < ids.length; i++) {
+        if (!had.has(ids[i])) await retry(() => docOf(ids[i]).set({ s: chunks[i] }));
+      }
+      const m = { ids, length: str.length, savedAt: new Date().toISOString() };
+      await retry(() => docOf(safeId(name) + '.m').set(m));
+      known[name] = m;
+      const keep = new Set(ids);
+      for (const old of had) if (!keep.has(old)) await docOf(old).delete().catch(() => {});
+    });
+  }
+  async function rGet(name) {
+    const m = await manifest(name);
+    if (!m) {
+      known[name] = null;
+      return undefined;
+    }
+    const docs = await Promise.all(m.ids.map((id) => retry(() => docOf(id).get())));
+    let str = '';
+    docs.forEach((d) => {
+      if (!d.exists) throw new Error('parte dos dados salvos não foi encontrada');
+      str += d.data().s;
+    });
+    if (str.length !== m.length) throw new Error('dados salvos incompletos');
+    known[name] = m;
+    return JSON.parse(str);
+  }
+  function rDel(name) {
+    return enqueue(async () => {
+      const m = known[name] !== undefined ? known[name] : await manifest(name);
+      if (m) for (const id of m.ids) await docOf(id).delete().catch(() => {});
+      await docOf(safeId(name) + '.m').delete().catch(() => {});
+      known[name] = null;
+    });
+  }
+
+  async function connectRemote() {
+    if (R) return true;
+    if (!Athena.host.inArtifact) return false;
+    const [store, user] = await Promise.all([Athena.host.use('db'), Athena.host.use('user')]);
+    if (!store || !user) return false;
+    let uid = null;
+    try {
+      uid = await user.id();
+    } catch (e) {
+      uid = null;
+    }
+    if (!uid) return false;
+    R = { store, col: store.collection('data/users/' + uid), assets: await Athena.host.use('assets') };
+    return true;
+  }
+
+  /* ======================= API pública ======================= */
+  let lastRemoteError = null;
+  async function open(namespace) {
+    ns = namespace || 'athena';
+    Object.keys(known).forEach((k) => delete known[k]);
+    const remote = await connectRemote().catch(() => false);
+    mode = remote ? 'remote' : 'local';
+    await openIdb(ns);
+    return true;
+  }
+
+  const stateName = () => ns + '~state';
+  const filesName = () => ns + '~files';
+  const fileName = (key) => ns + '~f~' + key;
+
+  async function loadState() {
+    lastRemoteError = null;
+    if (mode === 'remote') {
+      try {
+        const v = await Promise.race([rGet(stateName()), wait(15000).then(() => { throw new Error('tempo esgotado ao buscar seus dados'); })]);
+        if (v !== undefined) return v;
+        return null; // nunca salvo na conta
+      } catch (e) {
+        lastRemoteError = e;
+        console.warn('Athena: conta inacessível', e);
+        const local = await localLoad().catch(() => null);
+        if (local) return Object.assign(local, { __fromLocalCopy: true });
+        throw e;
+      }
+    }
+    return localLoad();
+  }
+
+  async function writeState(state) {
+    const json = JSON.parse(JSON.stringify(state));
+    delete json.__fromLocalCopy;
+    if (mode === 'remote') {
+      localWrite(json).catch(() => {}); // cópia de reserva, quando o navegador permite
+      return rPut(stateName(), json);
+    }
+    return localWrite(json);
+  }
+
+  // Salvamento com espera curta (agrupa cliques seguidos) + descarga ao sair da página.
   function saveState(state, immediate) {
+    if (api.blocked) return Promise.resolve();
     pending = state;
     clearTimeout(saveTimer);
     const run = () => {
       const st = pending;
       pending = null;
+      if (!st) return Promise.resolve();
       return writeState(st).then(() => listeners.forEach((f) => f(null))).catch((e) => listeners.forEach((f) => f(e)));
     };
     if (immediate) return run();
-    saveTimer = setTimeout(run, 250);
+    saveTimer = setTimeout(run, mode === 'remote' ? 900 : 250);
     return Promise.resolve();
   }
   function flush() {
-    if (pending) {
-      clearTimeout(saveTimer);
-      return writeState(pending);
-    }
-    return Promise.resolve();
+    clearTimeout(saveTimer);
+    const st = pending;
+    pending = null;
+    return (st ? writeState(st) : Promise.resolve()).then(() => (mode === 'remote' ? queue : null));
   }
   function onSave(f) {
     listeners.push(f);
   }
 
-  async function putFile(key, blob) {
+  /* ---------- arquivos da biblioteca ---------- */
+  async function fileIndex() {
+    return (await rGet(filesName())) || {};
+  }
+  async function putFile(key, value) {
+    if (mode === 'remote') {
+      const idx = await fileIndex();
+      if (value instanceof Blob) {
+        if (!R.assets) throw new Error('Envio de arquivos indisponível nesta visualização do artefato (só o dono/editores podem enviar).');
+        const up = await R.assets.upload(value);
+        idx[key] = { asset: up.id, type: value.type || up.contentType || '', size: up.sizeBytes };
+      } else {
+        await rPut(fileName(key), value);
+        idx[key] = { json: true };
+      }
+      return rPut(filesName(), idx);
+    }
     if (fallback) throw new Error('Armazenamento de arquivos indisponível neste navegador (IndexedDB bloqueado).');
-    await tx('files', 'readwrite', (s) => s.put(blob, key));
+    await tx('files', 'readwrite', (s) => s.put(value, key));
   }
   async function getFile(key) {
+    if (!key) return null;
+    if (mode === 'remote') {
+      const idx = await fileIndex();
+      const e = idx[key];
+      if (!e) return null;
+      if (e.json) return (await rGet(fileName(key))) || null;
+      const res = await fetch('/_blob/' + encodeURIComponent(e.asset));
+      if (!res.ok) throw new Error('Não foi possível abrir o arquivo salvo (' + res.status + ').');
+      const b = await res.blob();
+      return e.type && b.type !== e.type ? new Blob([b], { type: e.type }) : b;
+    }
     if (fallback) return null;
     return tx('files', 'readonly', (s) => s.get(key));
   }
   async function deleteFile(key) {
+    if (mode === 'remote') {
+      const idx = await fileIndex();
+      const e = idx[key];
+      if (!e) return;
+      if (e.json) await rDel(fileName(key));
+      else if (R.assets) await R.assets.delete(e.asset).catch(() => {});
+      delete idx[key];
+      return rPut(filesName(), idx);
+    }
     if (fallback) return;
     await tx('files', 'readwrite', (s) => s.delete(key));
   }
   async function fileKeys() {
+    if (mode === 'remote') return Object.keys(await fileIndex());
     if (fallback) return [];
     return tx('files', 'readonly', (s) => s.getAllKeys());
   }
 
   async function wipe() {
-    if (fallback) {
-      localStorage.removeItem(ns + ':state');
-      return;
+    if (mode === 'remote') {
+      const keys = await fileKeys();
+      for (const k of keys) await deleteFile(k);
+      await rDel(filesName());
+      await rDel(stateName());
     }
-    await tx('state', 'readwrite', (s) => s.clear());
-    await tx('files', 'readwrite', (s) => s.clear());
+    if (fallback) return Athena.host.local.remove(lsKey());
+    if (db) {
+      await tx('state', 'readwrite', (s) => s.clear());
+      await tx('files', 'readwrite', (s) => s.clear());
+    }
   }
 
   async function estimate() {
+    if (mode === 'remote') return null;
     try {
       if (navigator.storage && navigator.storage.estimate) {
         const e = await navigator.storage.estimate();
@@ -4319,7 +4579,16 @@ Athena.db = (function () {
     }
   }
 
-  return { open, loadState, saveState, flush, onSave, putFile, getFile, deleteFile, fileKeys, wipe, estimate, requestPersist, get namespace() { return ns; }, get fallback() { return fallback; } };
+  const api = {
+    blocked: false,
+    open, loadState, saveState, flush, onSave, putFile, getFile, deleteFile, fileKeys, wipe, estimate, requestPersist,
+    get namespace() { return ns; },
+    get fallback() { return mode === 'local' && fallback; },
+    get mode() { return mode; },
+    get lastRemoteError() { return lastRemoteError; },
+    _internals: { hash, CH }
+  };
+  return api;
 })();
 window.Athena = Athena;
 
@@ -4415,6 +4684,17 @@ Athena.ui = (function () {
 
   function download(data, name, mime) {
     const blob = data instanceof Blob ? data : new Blob([data], { type: mime || 'application/octet-stream' });
+    if (Athena.host && Athena.host.inArtifact) {
+      // Dentro do Claude, arquivos só saem pela capacidade "downloads" (o Claude pede confirmação).
+      const fname = String(name).replace(/\.tsv$/i, '.txt'); // .tsv não é aceito; o Anki importa .txt separado por tabulação
+      return Athena.host.use('downloads').then((d) => {
+        if (!d) return toast('Downloads não estão disponíveis nesta visualização do Claude.', 'bad');
+        return d.save({ filename: fname, data: blob }).then(() => toast('Arquivo salvo: ' + fname)).catch((e) => {
+          if (e && e.code === 'declined') return;
+          toast('Não foi possível salvar o arquivo' + (e && e.code === 'host_unavailable' ? ': abra o artefato num navegador ou computador.' : e && e.code === 'rate_limited' ? ': aguarde um pouco e tente de novo.' : '.'), 'bad');
+        });
+      });
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -4551,18 +4831,26 @@ Athena.app = (function () {
 
   /* ---------- rotas ---------- */
   app.go = function (hash) {
+    if (Athena.host.inArtifact) {
+      setRoute(hash);
+      window.scrollTo(0, 0);
+      return app.render();
+    }
     if (location.hash === '#' + hash) app.render();
     else location.hash = hash;
   };
-  function parseRoute() {
-    const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'hoje';
-    const parts = h.split('/');
+  function setRoute(h) {
+    const parts = (decodeURIComponent(String(h || '').replace(/^#\/?/, '')) || 'hoje').split('/');
     app.route = { view: parts[0], parts: parts.slice(1) };
+  }
+  function parseRoute() {
+    setRoute(Athena.host.inArtifact ? '' : location.hash);
   }
 
   /* ---------- renderização ---------- */
   app.render = function () {
     const s = app.state;
+    if (!s) return;
     document.documentElement.dataset.theme = s.profile.theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.motion = s.profile.reduceMotion ? 'reduce' : '';
     const view = Athena.views[app.route.view] ? app.route.view : 'hoje';
@@ -4623,6 +4911,12 @@ Athena.app = (function () {
   /* ---------- delegação de eventos ---------- */
   function bind() {
     document.addEventListener('click', (ev) => {
+      // Dentro do Claude, links internos (#rota/sub) viram navegação interna.
+      const link = Athena.host.inArtifact && ev.target.closest('a[href^="#"]');
+      if (link && !link.dataset.action) {
+        ev.preventDefault();
+        return app.go(link.getAttribute('href').slice(1));
+      }
       const el = ev.target.closest('[data-action]');
       if (!el) return;
       const name = el.dataset.action;
@@ -4660,6 +4954,7 @@ Athena.app = (function () {
       if (ev.key === 'Escape') ui().close();
     });
     window.addEventListener('hashchange', () => {
+      if (Athena.host.inArtifact || !app.state) return;
       parseRoute();
       app.render();
     });
@@ -4681,30 +4976,48 @@ Athena.app = (function () {
   app.actions.replan = () => app.replan('reorganização solicitada');
 
   /* ---------- inicialização ---------- */
-  app.init = async function () {
-    const ns = sessionStorage.getItem('athena-ns') || 'athena';
+  const NS_KEY = 'athena-ns';
+  let saveListener = false;
+  app.load = async function (ns) {
+    const main = document.getElementById('main');
+    if (main) main.innerHTML = '<div class="card center" style="margin-top:40px"><p>🦉 Carregando seus dados…</p></div>';
     await Athena.db.open(ns);
     let raw = null;
+    let loadError = null;
     try {
       raw = await Athena.db.loadState();
     } catch (e) {
-      console.error(e);
+      console.warn(e);
+      loadError = e;
     }
+    // Se os dados existem mas não puderam ser lidos, NÃO começamos vazios por cima deles.
+    if (loadError) {
+      app.state = null;
+      Athena.db.blocked = true;
+      if (main) main.innerHTML = `<div class="card bad" style="margin-top:40px"><h2>Não foi possível buscar seus dados agora</h2><p>${U.esc(loadError.message || String(loadError))}</p><p>Nada foi apagado nem sobrescrito. Verifique a conexão e tente de novo.</p><button class="btn primary" data-action="reload-data">Tentar de novo</button></div>`;
+      return;
+    }
+    Athena.db.blocked = false;
+    const fromLocal = raw && raw.__fromLocalCopy;
+    if (raw) delete raw.__fromLocalCopy;
     let s;
     try {
       s = raw ? Athena.model.migrate(raw) : Athena.model.emptyState();
     } catch (e) {
       console.error(e);
       s = Athena.model.emptyState();
+      Athena.db.blocked = true; // não sobrescreve o que está salvo com um estado vazio
       setTimeout(() => ui().toast('Não foi possível ler os dados salvos; use "Restaurar backup" em Configurações.', 'bad'), 500);
     }
     if (ns === 'athena-demo' && !raw && Athena.demo) s = Athena.demo.build(new Date());
     if (ns === 'athena-demo') s.meta.demo = true;
     s.meta.rev = (s.meta.rev || 0) + 1;
     app.state = s;
-    Athena.db.onSave((err) => err && ui().toast('Falha ao salvar localmente: ' + err.message, 'bad'));
-    parseRoute();
-    bind();
+    if (!saveListener) {
+      saveListener = true;
+      Athena.db.onSave((err) => err && ui().toast('Falha ao salvar: ' + (err.message || err.code || err) + '. Faça um backup em Configurações → Dados.', 'bad'));
+    }
+    if (fromLocal) setTimeout(() => ui().toast('Sem acesso à sua conta agora: mostrando a cópia salva neste navegador.', 'bad'), 400);
     // Tarefas cujo horário passou sem check-in → reorganiza automaticamente o planejamento.
     const n = U.nowParts(new Date());
     const late = s.tasks.some((t) => t.status === 'planned' && !t.locked && (!s.activeSession || s.activeSession.taskId !== t.id) && U.dt(t.date, U.toMin(t.end)) <= U.dt(n.date, n.min));
@@ -4713,9 +5026,27 @@ Athena.app = (function () {
       setTimeout(() => ui().toast('Algumas tarefas passaram do horário sem registro: elas estão na Central de pendências e o plano foi reorganizado.'), 400);
     }
     if (!s.profile.onboarding.done && !s.subjects.length && app.route.view === 'hoje' && !s.meta.demo) app.route = { view: 'boasvindas', parts: [] };
-    Athena.db.saveState(s);
+    if (!Athena.db.blocked) Athena.db.saveState(s);
     app.render();
-    setInterval(tick, 1000);
+  };
+
+  // Troca entre seus dados e a demonstração sem recarregar a página (funciona também dentro do Claude).
+  app.reopen = async function (ns) {
+    await Athena.db.flush().catch(() => {});
+    if (ns === 'athena') Athena.host.session.remove(NS_KEY);
+    else Athena.host.session.set(NS_KEY, ns);
+    app.ui.run = null;
+    app.route = { view: 'hoje', parts: [] };
+    if (!Athena.host.inArtifact && location.hash) history.replaceState(null, '', location.pathname + location.search);
+    await app.load(ns);
+  };
+  app.actions['reload-data'] = () => app.load(Athena.db.namespace);
+
+  app.init = async function () {
+    parseRoute();
+    bind();
+    await app.load(Athena.host.session.get(NS_KEY) || 'athena');
+    setInterval(() => app.state && tick(), 1000);
   };
 
   return app;
@@ -4740,16 +5071,19 @@ Athena.ai = (function () {
   let sdkPromise = null;
 
   const st = () => Athena.app.state;
-  const getKey = () => sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || '';
+  const H = () => Athena.host;
+  // Dentro de um artefato do Claude a IA usa a SUA conta do Claude (capacidade "sample"): não há chave de API.
+  const viaClaude = () => H().inArtifact;
+  const getKey = () => H().session.get(KEY) || H().local.get(KEY) || '';
   function ready() {
     const s = st();
-    return !!(s && s.ai && s.ai.enabled && s.ai.consent && getKey());
+    return !!(s && s.ai && s.ai.enabled && s.ai.consent && (viaClaude() || getKey()));
   }
   function setKey(k, remember) {
-    sessionStorage.removeItem(KEY);
-    localStorage.removeItem(KEY);
+    H().session.remove(KEY);
+    H().local.remove(KEY);
     if (!k) return;
-    (remember ? localStorage : sessionStorage).setItem(KEY, k);
+    (remember ? H().local : H().session).set(KEY, k);
   }
   function loadSdk() {
     if (!sdkPromise) {
@@ -4768,6 +5102,16 @@ Athena.ai = (function () {
 
   /* Chamada com saída JSON estruturada (schema garantido pela API). */
   async function structured(system, user, schema, maxTokens) {
+    if (viaClaude()) {
+      const sample = await H().use('sample');
+      if (!sample) throw new Error('A IA da sua conta do Claude não está disponível nesta visualização.');
+      try {
+        return await sample.json(`${system}\n\n${user}\n\nResponda APENAS com um único valor JSON que siga exatamente este JSON Schema:\n${JSON.stringify(schema)}`, { cache: false });
+      } catch (e) {
+        const msg = { not_granted: 'você não autorizou o uso do Claude neste artefato', rate_limited: 'limite de uso atingido; tente mais tarde', refused: 'o Claude recusou este pedido', invalid_json: 'a resposta não veio no formato esperado; tente de novo', sampling_disabled: 'o Claude não está disponível para esta conta' }[e && e.code];
+        throw new Error(msg || (e && (e.message || e.code)) || 'falha ao consultar o Claude');
+      }
+    }
     const c = await client();
     const s = st();
     const res = await c.beta.messages.create({
@@ -4835,7 +5179,7 @@ Athena.ai = (function () {
       <label class="full">Foco (opcional)<input name="focus" placeholder="ex.: exceções, prazos, diferenças entre institutos"></label>
       <label class="full">Usar texto de um material (opcional)<select name="materialId">${ui.options(mats.map((m) => [m.id, m.name]), '', '— nenhum —')}</select></label>
       <label>Páginas do material (ex.: 3-8)<input name="pages"></label>
-      <p class="note full">Será enviado à API da Anthropic: o nome do assunto, suas escolhas acima e, se selecionado, o texto das páginas indicadas. Nada do seu perfil é enviado. As questões entram como "Autoral (gerada por IA)" no Laboratório — revise antes de confiar nelas.</p>
+      <p class="note full">Será enviado ${Athena.host.inArtifact ? 'ao Claude, usando a sua conta' : 'à API da Anthropic'}: o nome do assunto, suas escolhas acima e, se selecionado, o texto das páginas indicadas. Nada do seu perfil é enviado. As questões entram como "Autoral (gerada por IA)" no Laboratório — revise antes de confiar nelas.</p>
       <div class="modal-actions full"><button type="button" class="btn" data-action="modal-close">Cancelar</button><button class="btn primary">Gerar</button></div></form>`, { wide: true });
     Athena.app.forms['ai-questions'] = async (f, form) => {
       const btn = form.querySelector('button.primary');
@@ -4857,7 +5201,7 @@ Athena.ai = (function () {
           items.forEach((it, i) => {
             const q = Athena.questions.newQuestion({
               origin: 'ai', type: 'mc', stem: it.stem, options: it.options, answer: it.answer_index, explanation: it.explanation, trap: it.trap,
-              difficulty: U.clamp(Number(it.difficulty) || 2, 1, 5), topicId: topic.id, subjectId: topic.subjectId, tags: ['ia'], source: 'Gerada por IA (' + (state.ai.model || DEFAULT_MODEL) + ')'
+              difficulty: U.clamp(Number(it.difficulty) || 2, 1, 5), topicId: topic.id, subjectId: topic.subjectId, tags: ['ia'], source: Athena.host.inArtifact ? 'Gerada por IA (Claude, pela sua conta)' : 'Gerada por IA (' + (state.ai.model || DEFAULT_MODEL) + ')'
             });
             const errs = Athena.questions.validateQuestion(q);
             if (Athena.questions.findDuplicate(state, q)) errs.push('duplicada');
@@ -6332,7 +6676,8 @@ Athena.ai = (function () {
   app.actions['material-open'] = async (d) => {
     const m = app.state.materials.find((x) => x.id === d.id);
     const blob = m && (await A.db.getFile(m.fileKey));
-    if (!blob) return ui.toast('Arquivo não encontrado neste dispositivo (talvez restaurado de um backup sem arquivos).', 'bad');
+    if (!blob) return ui.toast('Arquivo não encontrado (talvez restaurado de um backup sem arquivos).', 'bad');
+    if (A.host.inArtifact) return viewInside(m, blob);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -6347,6 +6692,24 @@ Athena.ai = (function () {
     }, 60000);
   };
 
+  // Dentro do Claude não é possível abrir novas abas: o arquivo é mostrado aqui mesmo (ou oferecido para baixar).
+  async function viewInside(m, blob) {
+    const type = blob.type || '';
+    const name = m.fileName || m.name;
+    const url = URL.createObjectURL(blob);
+    let body;
+    if (type.startsWith('image/')) body = `<img src="${url}" alt="${esc(m.name)}" style="max-width:100%;border-radius:10px">`;
+    else if (/^text\//.test(type) || /\.(txt|md|csv)$/i.test(name)) body = `<pre style="white-space:pre-wrap;max-height:65vh;overflow:auto">${esc((await blob.text()).slice(0, 200000))}</pre>`;
+    else if (/pdf/.test(type)) {
+      const pages = (await A.db.getFile('text:' + m.id)) || [];
+      body = pages.length ? `<p class="note">Texto extraído do PDF (o leitor de PDF não abre dentro do Claude; use "Baixar" para ver o original).</p><div style="max-height:60vh;overflow:auto">${pages.map((p) => `<h4>Página ${p.page}</h4><p style="white-space:pre-wrap">${esc(p.text)}</p>`).join('')}</div>` : '<p>O PDF está guardado. Para lê-lo, use "Baixar" — ou "Extrair texto" para lê-lo aqui.</p>';
+    } else body = '<p>Este tipo de arquivo não pode ser exibido aqui. Use "Baixar".</p>';
+    app.ui.viewing = { blob, name };
+    ui.modal(m.name, `${body}<div class="modal-actions"><button class="btn" data-action="modal-close">Fechar</button><button class="btn primary" data-action="material-download">Baixar</button></div>`, { wide: true });
+    setTimeout(() => URL.revokeObjectURL(url), 600000);
+  }
+  app.actions['material-download'] = () => app.ui.viewing && ui.download(app.ui.viewing.blob, app.ui.viewing.name);
+
   let pdfjsPromise = null;
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -6356,7 +6719,12 @@ Athena.ai = (function () {
       sc.src = PDFJS + 'pdf.min.js';
       sc.onload = () => {
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
-        resolve(window.pdfjsLib);
+        if (!A.host.inArtifact) return resolve(window.pdfjsLib);
+        const w = document.createElement('script');
+        w.src = PDFJS + 'pdf.worker.min.js';
+        w.onload = () => resolve(window.pdfjsLib);
+        w.onerror = sc.onerror;
+        document.head.appendChild(w);
       };
       sc.onerror = () => {
         pdfjsPromise = null;
@@ -7409,21 +7777,31 @@ Athena.ai = (function () {
       <div class="card"><h3>Exportar</h3><div class="row">${[['xlsx', 'Planilha completa (XLSX)'], ['pdf', 'Relatório (PDF)'], ['docx', 'Relatório (DOCX)'], ['csv', 'Tarefas (CSV)']].map(([f, l]) => `<button class="btn small" data-action="export-all" data-fmt="${f}">${l}</button>`).join('')}</div>
         <p class="note">Cronograma, pendências, edital e flashcards (Anki) também podem ser exportados nas respectivas telas.</p></div>
       <div class="card"><h3>Armazenamento</h3><div id="storage-info"><p class="muted">Calculando…</p></div>
-        <div class="row"><button class="btn small" data-action="persist">Pedir armazenamento persistente</button><button class="btn small" data-action="integrity">Verificar integridade</button></div></div>
+        <div class="row">${A.db.mode === 'remote' ? '' : '<button class="btn small" data-action="persist">Pedir armazenamento persistente</button>'}<button class="btn small" data-action="integrity">Verificar integridade</button></div></div>
       <div class="card"><h3>Ambiente de demonstração</h3><p>${demo ? 'Você está na <b>demonstração</b>: dados fictícios, num banco separado.' : 'Abra um ambiente separado com dados fictícios para conhecer a Athena. Seus dados não são tocados.'}</p>
         ${demo ? '<button class="btn primary" data-action="demo-exit">Sair da demonstração</button> <button class="btn" data-action="demo-reset">Recriar dados fictícios</button>' : '<button class="btn" data-action="demo-enter">Abrir demonstração</button>'}</div>
-      <div class="card bad"><h3>Apagar tudo</h3><p>Remove todos os dados ${demo ? 'da demonstração' : 'e arquivos deste navegador'}. Não há como desfazer sem backup.</p><button class="btn danger" data-action="wipe">Apagar dados</button></div></div>`;
+      <div class="card bad"><h3>Apagar tudo</h3><p>Remove todos os dados ${demo ? 'da demonstração' : A.db.mode === 'remote' ? 'e arquivos salvos na sua conta para este artefato' : 'e arquivos deste navegador'}. Não há como desfazer sem backup.</p><button class="btn danger" data-action="wipe">Apagar dados</button></div></div>`;
   }
 
   function aiTab(s) {
     const ready = A.ai.ready();
+    if (A.host.inArtifact) {
+      return `<div class="card"><h3>Inteligência artificial (opcional)</h3>
+      <p>Status: ${ready ? '<span class="chip ok">ativada</span>' : '<span class="chip warn">desativada — a Athena funciona normalmente sem IA</span>'}</p>
+      <p>Aqui dentro do Claude, a IA usa <b>a sua própria conta do Claude</b>: não precisa de chave de API. Na primeira geração, o Claude pede a sua permissão. O uso conta no seu plano.</p>
+      <p>Usada apenas para <b>gerar questões autorais</b> no Laboratório de aprendizagem. Cronograma, notas, domínio, auditoria e XP são sempre calculados por código determinístico.</p>
+      <form data-form="ai" class="form">
+        <label class="inline full"><input type="checkbox" name="consent" ${s.ai.consent ? 'checked' : ''}> Entendo que, ao gerar questões, o assunto escolhido e o trecho de material que eu selecionar serão enviados ao Claude. Nenhum dado de perfil é enviado.</label>
+        <label class="inline full"><input type="checkbox" name="enabled" ${s.ai.enabled ? 'checked' : ''}> Ativar IA</label>
+        <div class="modal-actions full"><button type="button" class="btn" data-action="ai-test">Testar</button><button class="btn primary">Salvar</button></div></form></div>`;
+    }
     return `<div class="card"><h3>Inteligência artificial (opcional)</h3>
       <p>Status: ${ready ? '<span class="chip ok">configurada</span>' : '<span class="chip warn">não configurada — a Athena funciona normalmente sem IA</span>'}</p>
       <p>Usada apenas para <b>gerar questões autorais</b> no Laboratório de aprendizagem. Cronograma, notas, domínio, auditoria e XP são sempre calculados por código determinístico.</p>
       <form data-form="ai" class="form">
         <label class="full">Chave de API da Anthropic<input type="password" name="key" autocomplete="off" placeholder="${A.ai.getKey() ? '•••••• (já informada — deixe em branco para manter)' : 'sk-ant-…'}"></label>
         <label>Modelo<input name="model" value="${esc(s.ai.model || A.ai.DEFAULT_MODEL)}"></label>
-        <label class="inline"><input type="checkbox" name="remember" ${localStorage.getItem('athena-ai-key') ? 'checked' : ''}> Lembrar a chave neste dispositivo (senão, é apagada ao fechar o navegador)</label>
+        <label class="inline"><input type="checkbox" name="remember" ${A.host.local.get('athena-ai-key') ? 'checked' : ''}> Lembrar a chave neste dispositivo (senão, é apagada ao fechar o navegador)</label>
         <label class="inline full"><input type="checkbox" name="consent" ${s.ai.consent ? 'checked' : ''}> Entendo que, ao gerar questões, o assunto escolhido e o trecho de material que eu selecionar serão enviados à API da Anthropic. Nenhum dado de perfil é enviado.</label>
         <label class="inline full"><input type="checkbox" name="enabled" ${s.ai.enabled ? 'checked' : ''}> Ativar IA</label>
         <p class="note full">A chave nunca entra no backup nem nas exportações. Como não há servidor, ela é usada diretamente pelo navegador — use uma chave sua, com limite de gastos, e não use em computadores compartilhados. Obtenha em console.anthropic.com.</p>
@@ -7451,6 +7829,10 @@ Athena.ai = (function () {
       const e = await A.db.estimate();
       const keys = await A.db.fileKeys();
       const files = keys.filter((k) => String(k).startsWith('file:')).length;
+      if (A.db.mode === 'remote') {
+        el.innerHTML = `<p><span class="chip ok">☁️ Salvo na sua conta do Claude</span> Área privada deste artefato: só você lê e altera os seus dados. · Banco: <b>${esc(A.db.namespace)}</b> · ${files} arquivo(s)</p><p class="muted">Seus dados acompanham você em qualquer aparelho em que abrir este artefato com a mesma conta. Uma cópia de reserva fica neste navegador quando ele permite. Mesmo assim, faça backups de vez em quando.</p>`;
+        return;
+      }
       el.innerHTML = `<p>${A.db.fallback ? '<span class="chip bad">IndexedDB indisponível: usando localStorage (sem arquivos)</span>' : '<span class="chip ok">IndexedDB</span>'} Banco: <b>${esc(A.db.namespace)}</b> · ${files} arquivo(s)</p>${e ? `<p>Uso: ${(e.usage / 1048576).toFixed(1)} MB de ${(e.quota / 1048576).toFixed(0)} MB disponíveis · armazenamento persistente: ${e.persisted ? 'sim' : 'não (o navegador pode limpar em falta de espaço)'}</p>` : '<p class="muted">O navegador não informa a cota.</p>'}`;
     }
   };
@@ -7607,27 +7989,17 @@ Athena.ai = (function () {
       ui.toast('Reparado.');
     }, 'Reparar');
   };
-  app.actions['demo-enter'] = async () => {
-    await A.db.flush();
-    sessionStorage.setItem('athena-ns', 'athena-demo');
-    location.hash = '#hoje';
-    location.reload();
-  };
-  app.actions['demo-exit'] = async () => {
-    await A.db.flush();
-    sessionStorage.removeItem('athena-ns');
-    location.hash = '#hoje';
-    location.reload();
-  };
+  app.actions['demo-enter'] = () => app.reopen('athena-demo');
+  app.actions['demo-exit'] = () => app.reopen('athena');
   app.actions['demo-reset'] = () => ui.confirmBox('Recriar os dados fictícios da demonstração?', async () => {
     await A.db.wipe();
-    location.reload();
+    await app.reopen('athena-demo');
   }, 'Recriar');
-  app.actions.wipe = () => ui.confirmBox(`Apagar <b>todos</b> os dados ${app.state.meta.demo ? 'da demonstração' : 'deste navegador'}? Sem backup, não há como recuperar.`, async () => {
+  app.actions.wipe = () => ui.confirmBox(`Apagar <b>todos</b> os dados ${app.state.meta.demo ? 'da demonstração' : A.db.mode === 'remote' ? 'salvos na sua conta para este artefato' : 'deste navegador'}? Sem backup, não há como recuperar.`, async () => {
+    const ns = A.db.namespace;
     await A.db.wipe();
-    sessionStorage.removeItem('athena-ai-key');
-    location.hash = '#hoje';
-    location.reload();
+    A.ai.setKey('');
+    await app.reopen(ns);
   }, 'Apagar definitivamente');
 
   /* ---------- IA ---------- */
@@ -7644,7 +8016,7 @@ Athena.ai = (function () {
     ui.toast('Chave apagada deste navegador.');
   };
   app.actions['ai-test'] = async () => {
-    if (!A.ai.getKey()) return ui.toast('Informe e salve a chave primeiro.', 'bad');
+    if (!A.host.inArtifact && !A.ai.getKey()) return ui.toast('Informe e salve a chave primeiro.', 'bad');
     ui.toast('Testando…');
     try {
       const r = await A.ai.test();
@@ -7676,7 +8048,7 @@ Athena.ai = (function () {
       return `<div class="card paper"><h2>Olá! Eu sou a Athena 🦉</h2>
         <p>Sou o seu sistema acadêmico pessoal: organizo a faculdade, calculo o que você precisa tirar, monto <b>um</b> cronograma realista com o tempo que você realmente tem, e acompanho o que você <b>comprovadamente</b> aprendeu — não só o que leu.</p>
         <p>Esta conversa inicial leva poucos minutos. Você pode <b>pular</b> qualquer etapa e <b>continuar depois</b>: tudo o que você preencher fica salvo na hora.</p>
-        <ul><li>Seus dados ficam só neste navegador. Faça backups em Configurações.</li><li>A plataforma começa vazia: nada é inventado.</li><li>Quer só conhecer? Abra a <b>demonstração</b> com dados fictícios, num banco separado.</li></ul>
+        <ul><li>${A.db.mode === 'remote' ? 'Seus dados ficam salvos na sua conta do Claude, numa área privada só sua: abrem em qualquer aparelho. Faça backups de vez em quando em Configurações.' : 'Seus dados ficam só neste navegador. Faça backups em Configurações.'}</li><li>A plataforma começa vazia: nada é inventado.</li><li>Quer só conhecer? Abra a <b>demonstração</b> com dados fictícios, num banco separado.</li></ul>
         <div class="modal-actions"><button class="btn" data-action="demo-enter">Ver demonstração</button><button class="btn ghost" data-action="ob-done">Pular a entrevista</button><button class="btn primary" data-action="ob-go" data-step="1">Começar →</button></div></div>`;
     }
     if (i === 1) {

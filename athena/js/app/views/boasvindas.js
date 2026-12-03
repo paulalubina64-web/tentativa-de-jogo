@@ -17,7 +17,7 @@
       return `<div class="card paper"><h2>Olá! Eu sou a Athena 🦉</h2>
         <p>Sou o seu sistema acadêmico pessoal: organizo a faculdade, calculo o que você precisa tirar, monto <b>um</b> cronograma realista com o tempo que você realmente tem, e acompanho o que você <b>comprovadamente</b> aprendeu — não só o que leu.</p>
         <p>Esta conversa inicial leva poucos minutos. Você pode <b>pular</b> qualquer etapa e <b>continuar depois</b>: tudo o que você preencher fica salvo na hora.</p>
-        <ul><li>Seus dados ficam só neste navegador. Faça backups em Configurações.</li><li>A plataforma começa vazia: nada é inventado.</li><li>Quer só conhecer? Abra a <b>demonstração</b> com dados fictícios, num banco separado.</li></ul>
+        <ul><li>${A.db.mode === 'remote' ? 'Seus dados ficam salvos na sua conta do Claude, numa área privada só sua: abrem em qualquer aparelho. Faça backups de vez em quando em Configurações.' : 'Seus dados ficam só neste navegador. Faça backups em Configurações.'}</li><li>A plataforma começa vazia: nada é inventado.</li><li>Quer só conhecer? Abra a <b>demonstração</b> com dados fictícios, num banco separado.</li></ul>
         <div class="modal-actions"><button class="btn" data-action="demo-enter">Ver demonstração</button><button class="btn ghost" data-action="ob-done">Pular a entrevista</button><button class="btn primary" data-action="ob-go" data-step="1">Começar →</button></div></div>`;
     }
     if (i === 1) {

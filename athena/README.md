@@ -13,6 +13,7 @@ Não há instalação, servidor nem conta.
 
 | Forma | Como |
 |---|---|
+| **Artefato do Claude** (recomendado) | Abra o link do artefato no Claude. Os dados ficam **salvos na sua conta**, numa área privada só sua, e abrem em qualquer aparelho com a mesma conta. Arquivos da biblioteca, downloads e IA (pela sua conta, sem chave de API) funcionam lá dentro. |
 | **Arquivo único** | Baixe `athena/athena.html` e dê dois cliques (tudo embutido; gere de novo com `npm run bundle`). |
 | **Direto no computador** | Abra `athena/index.html` no navegador (Chrome, Edge, Firefox ou Safari atuais). |
 | **Servidor local** (recomendado para o pdf.js) | Na pasta `athena/`: `python3 -m http.server 8000` → abra `http://localhost:8000` |
@@ -98,6 +99,7 @@ cd athena
 npm test          # núcleo determinístico (Node ≥ 18, sem dependências)
 npm run smoke     # navegador real (Chromium via Playwright; requer o pacote "playwright")
 npm run matrix    # imprime a matriz de funcionalidades em Markdown
+npm run artifact-test  # modo artefato, com imitação local das capacidades do Claude (Playwright)
 ```
 
 **Resultados da última execução:**
@@ -127,7 +129,7 @@ Todo cálculo (notas, disponibilidade, prioridade, viabilidade, domínio, classi
 
 ## 11. Limitações conhecidas
 
-- Dados presos ao navegador (sem sincronização, por decisão de projeto) → faça backups.
+- Fora do Claude, os dados ficam presos ao navegador → faça backups. Como artefato, ficam na sua conta; se o mesmo artefato estiver aberto em dois aparelhos ao mesmo tempo, vale o último salvamento.
 - O planejador é **heurístico** (prazos mais cedo primeiro, guloso), não um otimizador exato.
 - OCR não implementado; extração de PDF só com texto digital e com conexão na primeira vez.
 - Explicação oral é **autoavaliada**: não há gravação nem análise de voz.
@@ -142,7 +144,8 @@ Gerada de `js/core/features.js` (`npm run matrix`). Status: **FUNCIONAL** · **D
 
 | Funcionalidade | Status | Arquivos | Dependências | Testes | Limitações |
 |---|---|---|---|---|---|
-| Persistência local (IndexedDB) com reserva em localStorage | FUNCIONAL | js/app/db.js | Navegador com IndexedDB | browser-smoke (recarregar mantém dados) | Dados ficam só neste navegador; sem sincronização (por escolha). |
+| Persistência local (IndexedDB) com reserva em localStorage | FUNCIONAL | js/app/db.js | Navegador com IndexedDB | browser-smoke (recarregar mantém dados) | Fora do Claude, os dados ficam só neste navegador. |
+| Artefato do Claude: dados salvos na sua conta (área privada), arquivos, downloads e IA pela sua conta | FUNCIONAL | js/app/host.js, js/app/db.js | Abrir como artefato no Claude (com login) | artifact-smoke (salvar, recarregar, estado grande em pedaços, arquivos, downloads, IA, falha sem sobrescrever) | Último salvamento vence se o mesmo artefato estiver aberto em dois aparelhos ao mesmo tempo. |
 | Backup, importação, restauração, validação e migrações | FUNCIONAL | js/core/model.js, js/app/views/config.js | — | game-data.test.js (validação, migração, integridade) | Backup com arquivos pode ficar grande (arquivos em base64). |
 | Cadastro acadêmico (semestres, disciplinas, professores, avaliações, assuntos/subassuntos) | FUNCIONAL | js/app/views/shared.js, faculdade.js | — | browser-smoke (cadastro pela interface) | Perfil de professor é manual; não há análise automática de provas anteriores (por escolha). |
 | Calculadora de notas (acumulativa, ponderada, aritmética, recuperação) e indicadores de risco | FUNCIONAL | js/core/grades.js | — | game-data.test.js (61,5 + 30 restantes → 8,5 / 28,5; ponderada; aritmética; recuperação) | Arredondamento só se você configurar. |
@@ -160,7 +163,7 @@ Gerada de `js/core/features.js` (`npm run matrix`). Status: **FUNCIONAL** · **D
 | Edital verticalizado e trilhas de aprendizagem | FUNCIONAL | estudar.js | — | browser-smoke (tela renderiza sem erros) | — |
 | Banco de questões reais (fonte obrigatória, verificação, importação CSV/TSV, duplicidade) | FUNCIONAL | praticar.js, js/core/questions.js | — | rigor.test.js (fonte obrigatória) e game-data.test.js (importação CSV) | A Athena não fornece questões reais: você cadastra ou importa. |
 | Laboratório de aprendizagem (questões autorais, separadas das reais) | FUNCIONAL | praticar.js | — | rigor.test.js (rótulos de origem) | — |
-| Geração de questões com IA | DEPENDENTE DE CONFIGURAÇÃO | js/app/ai.js | Chave de API da Anthropic + consentimento + conexão | Não testado sem chave | Questões geradas são rotuladas e devem ser revisadas. |
+| Geração de questões com IA | DEPENDENTE DE CONFIGURAÇÃO | js/app/ai.js | No artefato: sua conta do Claude + consentimento. Fora dele: chave de API da Anthropic | artifact-smoke (fluxo com IA simulada); não testado com a IA real | Questões geradas são rotuladas e devem ser revisadas. |
 | Resolução com confiança declarada, acerto bruto × seguro, escalada de dificuldade, estagnação | FUNCIONAL | praticar.js, js/core/questions.js, mastery.js | — | rigor.test.js | Estagnação exige ≥ 12 tentativas. |
 | Simulados por assunto (somente reais ou rotulados), com tempo opcional | FUNCIONAL | praticar.js | — | rigor.test.js ("somente reais" informa a falta) | — |
 | Caderno de erros com causa provável (confirmável) | FUNCIONAL | praticar.js, js/core/questions.js | — | rigor.test.js | Causa é inferida por regras e marcada como provável. |

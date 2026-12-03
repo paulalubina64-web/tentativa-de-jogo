@@ -85,21 +85,31 @@
       <div class="card"><h3>Exportar</h3><div class="row">${[['xlsx', 'Planilha completa (XLSX)'], ['pdf', 'Relatório (PDF)'], ['docx', 'Relatório (DOCX)'], ['csv', 'Tarefas (CSV)']].map(([f, l]) => `<button class="btn small" data-action="export-all" data-fmt="${f}">${l}</button>`).join('')}</div>
         <p class="note">Cronograma, pendências, edital e flashcards (Anki) também podem ser exportados nas respectivas telas.</p></div>
       <div class="card"><h3>Armazenamento</h3><div id="storage-info"><p class="muted">Calculando…</p></div>
-        <div class="row"><button class="btn small" data-action="persist">Pedir armazenamento persistente</button><button class="btn small" data-action="integrity">Verificar integridade</button></div></div>
+        <div class="row">${A.db.mode === 'remote' ? '' : '<button class="btn small" data-action="persist">Pedir armazenamento persistente</button>'}<button class="btn small" data-action="integrity">Verificar integridade</button></div></div>
       <div class="card"><h3>Ambiente de demonstração</h3><p>${demo ? 'Você está na <b>demonstração</b>: dados fictícios, num banco separado.' : 'Abra um ambiente separado com dados fictícios para conhecer a Athena. Seus dados não são tocados.'}</p>
         ${demo ? '<button class="btn primary" data-action="demo-exit">Sair da demonstração</button> <button class="btn" data-action="demo-reset">Recriar dados fictícios</button>' : '<button class="btn" data-action="demo-enter">Abrir demonstração</button>'}</div>
-      <div class="card bad"><h3>Apagar tudo</h3><p>Remove todos os dados ${demo ? 'da demonstração' : 'e arquivos deste navegador'}. Não há como desfazer sem backup.</p><button class="btn danger" data-action="wipe">Apagar dados</button></div></div>`;
+      <div class="card bad"><h3>Apagar tudo</h3><p>Remove todos os dados ${demo ? 'da demonstração' : A.db.mode === 'remote' ? 'e arquivos salvos na sua conta para este artefato' : 'e arquivos deste navegador'}. Não há como desfazer sem backup.</p><button class="btn danger" data-action="wipe">Apagar dados</button></div></div>`;
   }
 
   function aiTab(s) {
     const ready = A.ai.ready();
+    if (A.host.inArtifact) {
+      return `<div class="card"><h3>Inteligência artificial (opcional)</h3>
+      <p>Status: ${ready ? '<span class="chip ok">ativada</span>' : '<span class="chip warn">desativada — a Athena funciona normalmente sem IA</span>'}</p>
+      <p>Aqui dentro do Claude, a IA usa <b>a sua própria conta do Claude</b>: não precisa de chave de API. Na primeira geração, o Claude pede a sua permissão. O uso conta no seu plano.</p>
+      <p>Usada apenas para <b>gerar questões autorais</b> no Laboratório de aprendizagem. Cronograma, notas, domínio, auditoria e XP são sempre calculados por código determinístico.</p>
+      <form data-form="ai" class="form">
+        <label class="inline full"><input type="checkbox" name="consent" ${s.ai.consent ? 'checked' : ''}> Entendo que, ao gerar questões, o assunto escolhido e o trecho de material que eu selecionar serão enviados ao Claude. Nenhum dado de perfil é enviado.</label>
+        <label class="inline full"><input type="checkbox" name="enabled" ${s.ai.enabled ? 'checked' : ''}> Ativar IA</label>
+        <div class="modal-actions full"><button type="button" class="btn" data-action="ai-test">Testar</button><button class="btn primary">Salvar</button></div></form></div>`;
+    }
     return `<div class="card"><h3>Inteligência artificial (opcional)</h3>
       <p>Status: ${ready ? '<span class="chip ok">configurada</span>' : '<span class="chip warn">não configurada — a Athena funciona normalmente sem IA</span>'}</p>
       <p>Usada apenas para <b>gerar questões autorais</b> no Laboratório de aprendizagem. Cronograma, notas, domínio, auditoria e XP são sempre calculados por código determinístico.</p>
       <form data-form="ai" class="form">
         <label class="full">Chave de API da Anthropic<input type="password" name="key" autocomplete="off" placeholder="${A.ai.getKey() ? '•••••• (já informada — deixe em branco para manter)' : 'sk-ant-…'}"></label>
         <label>Modelo<input name="model" value="${esc(s.ai.model || A.ai.DEFAULT_MODEL)}"></label>
-        <label class="inline"><input type="checkbox" name="remember" ${localStorage.getItem('athena-ai-key') ? 'checked' : ''}> Lembrar a chave neste dispositivo (senão, é apagada ao fechar o navegador)</label>
+        <label class="inline"><input type="checkbox" name="remember" ${A.host.local.get('athena-ai-key') ? 'checked' : ''}> Lembrar a chave neste dispositivo (senão, é apagada ao fechar o navegador)</label>
         <label class="inline full"><input type="checkbox" name="consent" ${s.ai.consent ? 'checked' : ''}> Entendo que, ao gerar questões, o assunto escolhido e o trecho de material que eu selecionar serão enviados à API da Anthropic. Nenhum dado de perfil é enviado.</label>
         <label class="inline full"><input type="checkbox" name="enabled" ${s.ai.enabled ? 'checked' : ''}> Ativar IA</label>
         <p class="note full">A chave nunca entra no backup nem nas exportações. Como não há servidor, ela é usada diretamente pelo navegador — use uma chave sua, com limite de gastos, e não use em computadores compartilhados. Obtenha em console.anthropic.com.</p>
@@ -127,6 +137,10 @@
       const e = await A.db.estimate();
       const keys = await A.db.fileKeys();
       const files = keys.filter((k) => String(k).startsWith('file:')).length;
+      if (A.db.mode === 'remote') {
+        el.innerHTML = `<p><span class="chip ok">☁️ Salvo na sua conta do Claude</span> Área privada deste artefato: só você lê e altera os seus dados. · Banco: <b>${esc(A.db.namespace)}</b> · ${files} arquivo(s)</p><p class="muted">Seus dados acompanham você em qualquer aparelho em que abrir este artefato com a mesma conta. Uma cópia de reserva fica neste navegador quando ele permite. Mesmo assim, faça backups de vez em quando.</p>`;
+        return;
+      }
       el.innerHTML = `<p>${A.db.fallback ? '<span class="chip bad">IndexedDB indisponível: usando localStorage (sem arquivos)</span>' : '<span class="chip ok">IndexedDB</span>'} Banco: <b>${esc(A.db.namespace)}</b> · ${files} arquivo(s)</p>${e ? `<p>Uso: ${(e.usage / 1048576).toFixed(1)} MB de ${(e.quota / 1048576).toFixed(0)} MB disponíveis · armazenamento persistente: ${e.persisted ? 'sim' : 'não (o navegador pode limpar em falta de espaço)'}</p>` : '<p class="muted">O navegador não informa a cota.</p>'}`;
     }
   };
@@ -283,27 +297,17 @@
       ui.toast('Reparado.');
     }, 'Reparar');
   };
-  app.actions['demo-enter'] = async () => {
-    await A.db.flush();
-    sessionStorage.setItem('athena-ns', 'athena-demo');
-    location.hash = '#hoje';
-    location.reload();
-  };
-  app.actions['demo-exit'] = async () => {
-    await A.db.flush();
-    sessionStorage.removeItem('athena-ns');
-    location.hash = '#hoje';
-    location.reload();
-  };
+  app.actions['demo-enter'] = () => app.reopen('athena-demo');
+  app.actions['demo-exit'] = () => app.reopen('athena');
   app.actions['demo-reset'] = () => ui.confirmBox('Recriar os dados fictícios da demonstração?', async () => {
     await A.db.wipe();
-    location.reload();
+    await app.reopen('athena-demo');
   }, 'Recriar');
-  app.actions.wipe = () => ui.confirmBox(`Apagar <b>todos</b> os dados ${app.state.meta.demo ? 'da demonstração' : 'deste navegador'}? Sem backup, não há como recuperar.`, async () => {
+  app.actions.wipe = () => ui.confirmBox(`Apagar <b>todos</b> os dados ${app.state.meta.demo ? 'da demonstração' : A.db.mode === 'remote' ? 'salvos na sua conta para este artefato' : 'deste navegador'}? Sem backup, não há como recuperar.`, async () => {
+    const ns = A.db.namespace;
     await A.db.wipe();
-    sessionStorage.removeItem('athena-ai-key');
-    location.hash = '#hoje';
-    location.reload();
+    A.ai.setKey('');
+    await app.reopen(ns);
   }, 'Apagar definitivamente');
 
   /* ---------- IA ---------- */
@@ -320,7 +324,7 @@
     ui.toast('Chave apagada deste navegador.');
   };
   app.actions['ai-test'] = async () => {
-    if (!A.ai.getKey()) return ui.toast('Informe e salve a chave primeiro.', 'bad');
+    if (!A.host.inArtifact && !A.ai.getKey()) return ui.toast('Informe e salve a chave primeiro.', 'bad');
     ui.toast('Testando…');
     try {
       const r = await A.ai.test();

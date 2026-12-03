@@ -15,16 +15,19 @@ Athena.ai = (function () {
   let sdkPromise = null;
 
   const st = () => Athena.app.state;
-  const getKey = () => sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || '';
+  const H = () => Athena.host;
+  // Dentro de um artefato do Claude a IA usa a SUA conta do Claude (capacidade "sample"): não há chave de API.
+  const viaClaude = () => H().inArtifact;
+  const getKey = () => H().session.get(KEY) || H().local.get(KEY) || '';
   function ready() {
     const s = st();
-    return !!(s && s.ai && s.ai.enabled && s.ai.consent && getKey());
+    return !!(s && s.ai && s.ai.enabled && s.ai.consent && (viaClaude() || getKey()));
   }
   function setKey(k, remember) {
-    sessionStorage.removeItem(KEY);
-    localStorage.removeItem(KEY);
+    H().session.remove(KEY);
+    H().local.remove(KEY);
     if (!k) return;
-    (remember ? localStorage : sessionStorage).setItem(KEY, k);
+    (remember ? H().local : H().session).set(KEY, k);
   }
   function loadSdk() {
     if (!sdkPromise) {
@@ -43,6 +46,16 @@ Athena.ai = (function () {
 
   /* Chamada com saída JSON estruturada (schema garantido pela API). */
   async function structured(system, user, schema, maxTokens) {
+    if (viaClaude()) {
+      const sample = await H().use('sample');
+      if (!sample) throw new Error('A IA da sua conta do Claude não está disponível nesta visualização.');
+      try {
+        return await sample.json(`${system}\n\n${user}\n\nResponda APENAS com um único valor JSON que siga exatamente este JSON Schema:\n${JSON.stringify(schema)}`, { cache: false });
+      } catch (e) {
+        const msg = { not_granted: 'você não autorizou o uso do Claude neste artefato', rate_limited: 'limite de uso atingido; tente mais tarde', refused: 'o Claude recusou este pedido', invalid_json: 'a resposta não veio no formato esperado; tente de novo', sampling_disabled: 'o Claude não está disponível para esta conta' }[e && e.code];
+        throw new Error(msg || (e && (e.message || e.code)) || 'falha ao consultar o Claude');
+      }
+    }
     const c = await client();
     const s = st();
     const res = await c.beta.messages.create({
@@ -110,7 +123,7 @@ Athena.ai = (function () {
       <label class="full">Foco (opcional)<input name="focus" placeholder="ex.: exceções, prazos, diferenças entre institutos"></label>
       <label class="full">Usar texto de um material (opcional)<select name="materialId">${ui.options(mats.map((m) => [m.id, m.name]), '', '— nenhum —')}</select></label>
       <label>Páginas do material (ex.: 3-8)<input name="pages"></label>
-      <p class="note full">Será enviado à API da Anthropic: o nome do assunto, suas escolhas acima e, se selecionado, o texto das páginas indicadas. Nada do seu perfil é enviado. As questões entram como "Autoral (gerada por IA)" no Laboratório — revise antes de confiar nelas.</p>
+      <p class="note full">Será enviado ${Athena.host.inArtifact ? 'ao Claude, usando a sua conta' : 'à API da Anthropic'}: o nome do assunto, suas escolhas acima e, se selecionado, o texto das páginas indicadas. Nada do seu perfil é enviado. As questões entram como "Autoral (gerada por IA)" no Laboratório — revise antes de confiar nelas.</p>
       <div class="modal-actions full"><button type="button" class="btn" data-action="modal-close">Cancelar</button><button class="btn primary">Gerar</button></div></form>`, { wide: true });
     Athena.app.forms['ai-questions'] = async (f, form) => {
       const btn = form.querySelector('button.primary');
@@ -132,7 +145,7 @@ Athena.ai = (function () {
           items.forEach((it, i) => {
             const q = Athena.questions.newQuestion({
               origin: 'ai', type: 'mc', stem: it.stem, options: it.options, answer: it.answer_index, explanation: it.explanation, trap: it.trap,
-              difficulty: U.clamp(Number(it.difficulty) || 2, 1, 5), topicId: topic.id, subjectId: topic.subjectId, tags: ['ia'], source: 'Gerada por IA (' + (state.ai.model || DEFAULT_MODEL) + ')'
+              difficulty: U.clamp(Number(it.difficulty) || 2, 1, 5), topicId: topic.id, subjectId: topic.subjectId, tags: ['ia'], source: Athena.host.inArtifact ? 'Gerada por IA (Claude, pela sua conta)' : 'Gerada por IA (' + (state.ai.model || DEFAULT_MODEL) + ')'
             });
             const errs = Athena.questions.validateQuestion(q);
             if (Athena.questions.findDuplicate(state, q)) errs.push('duplicada');

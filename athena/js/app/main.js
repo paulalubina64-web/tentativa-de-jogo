@@ -80,18 +80,26 @@ Athena.app = (function () {
 
   /* ---------- rotas ---------- */
   app.go = function (hash) {
+    if (Athena.host.inArtifact) {
+      setRoute(hash);
+      window.scrollTo(0, 0);
+      return app.render();
+    }
     if (location.hash === '#' + hash) app.render();
     else location.hash = hash;
   };
-  function parseRoute() {
-    const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'hoje';
-    const parts = h.split('/');
+  function setRoute(h) {
+    const parts = (decodeURIComponent(String(h || '').replace(/^#\/?/, '')) || 'hoje').split('/');
     app.route = { view: parts[0], parts: parts.slice(1) };
+  }
+  function parseRoute() {
+    setRoute(Athena.host.inArtifact ? '' : location.hash);
   }
 
   /* ---------- renderização ---------- */
   app.render = function () {
     const s = app.state;
+    if (!s) return;
     document.documentElement.dataset.theme = s.profile.theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.motion = s.profile.reduceMotion ? 'reduce' : '';
     const view = Athena.views[app.route.view] ? app.route.view : 'hoje';
@@ -152,6 +160,12 @@ Athena.app = (function () {
   /* ---------- delegação de eventos ---------- */
   function bind() {
     document.addEventListener('click', (ev) => {
+      // Dentro do Claude, links internos (#rota/sub) viram navegação interna.
+      const link = Athena.host.inArtifact && ev.target.closest('a[href^="#"]');
+      if (link && !link.dataset.action) {
+        ev.preventDefault();
+        return app.go(link.getAttribute('href').slice(1));
+      }
       const el = ev.target.closest('[data-action]');
       if (!el) return;
       const name = el.dataset.action;
@@ -189,6 +203,7 @@ Athena.app = (function () {
       if (ev.key === 'Escape') ui().close();
     });
     window.addEventListener('hashchange', () => {
+      if (Athena.host.inArtifact || !app.state) return;
       parseRoute();
       app.render();
     });
@@ -210,30 +225,48 @@ Athena.app = (function () {
   app.actions.replan = () => app.replan('reorganização solicitada');
 
   /* ---------- inicialização ---------- */
-  app.init = async function () {
-    const ns = sessionStorage.getItem('athena-ns') || 'athena';
+  const NS_KEY = 'athena-ns';
+  let saveListener = false;
+  app.load = async function (ns) {
+    const main = document.getElementById('main');
+    if (main) main.innerHTML = '<div class="card center" style="margin-top:40px"><p>🦉 Carregando seus dados…</p></div>';
     await Athena.db.open(ns);
     let raw = null;
+    let loadError = null;
     try {
       raw = await Athena.db.loadState();
     } catch (e) {
-      console.error(e);
+      console.warn(e);
+      loadError = e;
     }
+    // Se os dados existem mas não puderam ser lidos, NÃO começamos vazios por cima deles.
+    if (loadError) {
+      app.state = null;
+      Athena.db.blocked = true;
+      if (main) main.innerHTML = `<div class="card bad" style="margin-top:40px"><h2>Não foi possível buscar seus dados agora</h2><p>${U.esc(loadError.message || String(loadError))}</p><p>Nada foi apagado nem sobrescrito. Verifique a conexão e tente de novo.</p><button class="btn primary" data-action="reload-data">Tentar de novo</button></div>`;
+      return;
+    }
+    Athena.db.blocked = false;
+    const fromLocal = raw && raw.__fromLocalCopy;
+    if (raw) delete raw.__fromLocalCopy;
     let s;
     try {
       s = raw ? Athena.model.migrate(raw) : Athena.model.emptyState();
     } catch (e) {
       console.error(e);
       s = Athena.model.emptyState();
+      Athena.db.blocked = true; // não sobrescreve o que está salvo com um estado vazio
       setTimeout(() => ui().toast('Não foi possível ler os dados salvos; use "Restaurar backup" em Configurações.', 'bad'), 500);
     }
     if (ns === 'athena-demo' && !raw && Athena.demo) s = Athena.demo.build(new Date());
     if (ns === 'athena-demo') s.meta.demo = true;
     s.meta.rev = (s.meta.rev || 0) + 1;
     app.state = s;
-    Athena.db.onSave((err) => err && ui().toast('Falha ao salvar localmente: ' + err.message, 'bad'));
-    parseRoute();
-    bind();
+    if (!saveListener) {
+      saveListener = true;
+      Athena.db.onSave((err) => err && ui().toast('Falha ao salvar: ' + (err.message || err.code || err) + '. Faça um backup em Configurações → Dados.', 'bad'));
+    }
+    if (fromLocal) setTimeout(() => ui().toast('Sem acesso à sua conta agora: mostrando a cópia salva neste navegador.', 'bad'), 400);
     // Tarefas cujo horário passou sem check-in → reorganiza automaticamente o planejamento.
     const n = U.nowParts(new Date());
     const late = s.tasks.some((t) => t.status === 'planned' && !t.locked && (!s.activeSession || s.activeSession.taskId !== t.id) && U.dt(t.date, U.toMin(t.end)) <= U.dt(n.date, n.min));
@@ -242,9 +275,27 @@ Athena.app = (function () {
       setTimeout(() => ui().toast('Algumas tarefas passaram do horário sem registro: elas estão na Central de pendências e o plano foi reorganizado.'), 400);
     }
     if (!s.profile.onboarding.done && !s.subjects.length && app.route.view === 'hoje' && !s.meta.demo) app.route = { view: 'boasvindas', parts: [] };
-    Athena.db.saveState(s);
+    if (!Athena.db.blocked) Athena.db.saveState(s);
     app.render();
-    setInterval(tick, 1000);
+  };
+
+  // Troca entre seus dados e a demonstração sem recarregar a página (funciona também dentro do Claude).
+  app.reopen = async function (ns) {
+    await Athena.db.flush().catch(() => {});
+    if (ns === 'athena') Athena.host.session.remove(NS_KEY);
+    else Athena.host.session.set(NS_KEY, ns);
+    app.ui.run = null;
+    app.route = { view: 'hoje', parts: [] };
+    if (!Athena.host.inArtifact && location.hash) history.replaceState(null, '', location.pathname + location.search);
+    await app.load(ns);
+  };
+  app.actions['reload-data'] = () => app.load(Athena.db.namespace);
+
+  app.init = async function () {
+    parseRoute();
+    bind();
+    await app.load(Athena.host.session.get(NS_KEY) || 'athena');
+    setInterval(() => app.state && tick(), 1000);
   };
 
   return app;
